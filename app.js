@@ -48,7 +48,7 @@ function defaultState() {
   ];
   return {
     version: 1,
-    settings: { openHour: 19, dayEndHour: 3, sound: true, lastBackup: null },
+    settings: { openTime: '19:00', endTime: '03:00', sound: true, lastBackup: null },
     members: [
       { id: 'abd', name: 'عبدالرحمن', role: 'parent', pin: '1111', photo: '', color: '#2563eb' },
       { id: 'fat', name: 'فاطمة', role: 'parent', pin: '2222', photo: '', color: '#db2777' },
@@ -115,9 +115,26 @@ const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new D
 const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // اليوم "المنطقي": ما بعد منتصف الليل وقبل ساعة نهاية اليوم يُحسب من اليوم السابق
-const today = () => ymd(new Date(Date.now() - S.settings.dayEndHour * 3600e3));
-const isOpenNow = () => { const o = S.settings.openHour, hr = new Date().getHours(); return o === 0 || hr >= o || hr < S.settings.dayEndHour; };
-const fmtHour = hr => hr === 0 ? 'طوال اليوم' : (hr === 12 ? '12:00 ظهراً' : hr > 12 ? `${hr - 12}:00 مساءً` : `${hr}:00 صباحاً`);
+// أوقات الفتح والإغلاق بالدقائق من منتصف الليل
+const toMin = t => { const [a, b] = String(t || '0:0').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const openMin = () => toMin(S.settings.openTime), endMin = () => toMin(S.settings.endTime);
+const wraps = () => endMin() < openMin(); // الإغلاق بعد منتصف الليل
+// اليوم "المنطقي": إن كان الإغلاق بعد منتصف الليل فما قبله يُحسب من اليوم السابق
+const today = () => ymd(new Date(Date.now() - (wraps() ? endMin() : 0) * 60e3));
+const isOpenNow = () => {
+  const o = openMin(), e = endMin(), n = nowMin();
+  if (o === e) return true;                 // نفس الوقت = مفتوح طوال اليوم
+  return wraps() ? (n >= o || n < e) : (n >= o && n < e);
+};
+const fmtTime = t => {
+  const m = toMin(t), hr = Math.floor(m / 60), mi = pad(m % 60);
+  if (hr === 0) return `12:${mi} بعد منتصف الليل`;
+  if (hr < 5) return `${hr}:${mi} فجراً`;
+  if (hr < 12) return `${hr}:${mi} صباحاً`;
+  if (hr === 12) return `12:${mi} ظهراً`;
+  return `${hr - 12}:${mi} مساءً`;
+};
 const fmtDate = s => { const d = parseYmd(s); return `${DAY_NAMES[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; };
 const member = id => S.members.find(m => m.id === id);
 const parents = () => S.members.filter(m => m.role === 'parent');
@@ -299,7 +316,7 @@ VIEWS.home = () => {
       <div class="grow"><h1>حساب يوم ${DAY_NAMES[parseYmd(d).getDay()]} <span dir="ltr" style="white-space:nowrap;unicode-bidi:isolate">${d.split('-').reverse().join('-')}</span> 🌙</h1></div>
       <button class="icon-btn" data-act="admin" title="إدارة">⚙️</button>
     </div>
-    ${open ? '' : `<div class="banner">⏰ يُفتح حساب اليوم الساعة ${fmtHour(S.settings.openHour)}</div>`}
+    ${open ? '' : `<div class="banner">⏰ حساب اليوم مفتوح من ${fmtTime(S.settings.openTime)} حتى ${fmtTime(S.settings.endTime)}</div>`}
     <div class="members">${S.members.map(m => {
       const r = getRec(d, m.id);
       const badge = r?.status === 'done' ? `<div class="badge">✓ ${r.pct}%</div>` : r?.status === 'draft' && Object.keys(r.answers).length ? '<div class="badge draft">لم يكمل</div>' : '';
@@ -350,7 +367,7 @@ VIEWS.member = v => {
   } else if (!tasks.length) {
     main = `<div class="panel"><h2>لا مهام لك اليوم 🎉</h2></div>`;
   } else if (!isOpenNow()) {
-    main = `<div class="panel"><h2>⏰ لم يحن الوقت بعد</h2><p>يُفتح حساب اليوم الساعة ${fmtHour(S.settings.openHour)}</p></div>`;
+    main = `<div class="panel"><h2>⏰ لم يحن الوقت بعد</h2><p>حساب اليوم مفتوح من ${fmtTime(S.settings.openTime)} حتى ${fmtTime(S.settings.endTime)}</p></div>`;
   } else {
     const started = r?.status === 'draft' && Object.keys(r.answers).length;
     main = `<div class="panel"><h2>${started ? 'أكمل حساب اليوم' : 'حان وقت حساب اليوم'}</h2><p>${tasks.length} مهمة</p>
@@ -710,12 +727,11 @@ function syncRewards() {
 // ---------- الإعدادات ----------
 ADMIN.settings = () => {
   const s = S.settings;
-  const hours = [0, ...Array.from({ length: 23 }, (_, i) => i + 1)];
   const lb = s.lastBackup ? `آخر نسخة احتياطية: ${fmtDate(s.lastBackup.slice(0, 10))}` : 'لم تُؤخذ نسخة احتياطية بعد';
   return `<div class="form">
-    <div class="field"><label>متى يُفتح حساب اليوم؟</label><select class="inp" id="s-open" style="max-width:280px">${hours.map(x => `<option value="${x}" ${x === s.openHour ? 'selected' : ''}>${fmtHour(x)}</option>`).join('')}</select></div>
-    <div class="field"><label>نهاية اليوم بعد منتصف الليل</label><select class="inp" id="s-end" style="max-width:280px">${[0, 1, 2, 3, 4, 5].map(x => `<option value="${x}" ${x === s.dayEndHour ? 'selected' : ''}>${x === 0 ? 'عند منتصف الليل' : `الساعة ${x}:00 فجراً`}</option>`).join('')}</select>
-      <div class="hint">من يجيب بعد منتصف الليل وقبل هذه الساعة تُحسب إجابته لليوم السابق.</div></div>
+    <div class="field"><label>متى يُفتح حساب اليوم؟</label><input type="time" class="inp" id="s-open" value="${h(s.openTime)}" style="max-width:220px;direction:ltr"></div>
+    <div class="field"><label>متى ينتهي (يُقفل)؟</label><input type="time" class="inp" id="s-end" value="${h(s.endTime)}" style="max-width:220px;direction:ltr">
+      <div class="hint">اختر أي وقت. إذا كان بعد منتصف الليل (مثل 1:30) فمن يجيب قبله تُحسب إجابته لليوم السابق. إذا جعلت الوقتين متساويين يبقى مفتوحاً طوال اليوم.</div></div>
     <div class="field"><label><input type="checkbox" id="s-sound" ${s.sound ? 'checked' : ''} style="width:22px;height:22px;vertical-align:middle"> أصوات التشجيع</label></div>
     <div class="btn-row" style="justify-content:flex-start"><button class="btn primary" data-act="settings-save">💾 حفظ الإعدادات</button></div>
   </div>
@@ -750,7 +766,11 @@ function restore() {
 }
 function migrate(data) {
   const d = defaultState();
-  data.settings = { ...d.settings, ...(data.settings || {}) };
+  const old = data.settings || {};
+  if (old.openHour !== undefined && !old.openTime) old.openTime = old.openHour === 0 ? '00:00' : pad(old.openHour) + ':00';
+  if (old.dayEndHour !== undefined && !old.endTime) old.endTime = old.openHour === 0 ? '00:00' : pad(old.dayEndHour) + ':00';
+  delete old.openHour; delete old.dayEndHour;
+  data.settings = { ...d.settings, ...old };
   for (const k of ['records', 'unlocks']) data[k] ||= {};
   for (const k of ['rewards', 'redemptions']) data[k] ||= [];
   return data;
@@ -844,8 +864,9 @@ const ACTIONS = {
   },
 
   'settings-save': () => {
-    S.settings.openHour = +document.getElementById('s-open').value;
-    S.settings.dayEndHour = +document.getElementById('s-end').value;
+    const o = document.getElementById('s-open').value, e = document.getElementById('s-end').value;
+    if (!o || !e) return toast('اختر وقت الفتح ووقت الانتهاء');
+    S.settings.openTime = o; S.settings.endTime = e;
     S.settings.sound = document.getElementById('s-sound').checked;
     save(true); toast('تم الحفظ ✓');
   },
