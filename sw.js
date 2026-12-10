@@ -1,5 +1,5 @@
 // Offline support: app files are cached; when online, fresh copies are fetched in the background.
-const CACHE = 'family-tasks-v3';
+const CACHE = 'family-tasks-v4';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

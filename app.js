@@ -296,7 +296,7 @@ VIEWS.home = () => {
   const { done } = ranking(d);
   return `<div class="screen">
     <div class="topbar">
-      <div class="grow"><h1>حساب اليوم 🌙</h1><div class="sub">${fmtDate(d)}</div></div>
+      <div class="grow"><h1>حساب يوم ${DAY_NAMES[parseYmd(d).getDay()]} <span dir="ltr" style="white-space:nowrap;unicode-bidi:isolate">${d.split('-').reverse().join('-')}</span> 🌙</h1></div>
       <button class="icon-btn" data-act="admin" title="إدارة">⚙️</button>
     </div>
     ${open ? '' : `<div class="banner">⏰ يُفتح حساب اليوم الساعة ${fmtHour(S.settings.openHour)}</div>`}
