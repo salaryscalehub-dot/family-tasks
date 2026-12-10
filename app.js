@@ -566,6 +566,8 @@ VIEWS.taskEdit = v => {
           <input class="inp sm a-points" type="number" min="0" max="100" value="${+a.points || 0}" title="النقاط">
           <span>نقطة</span>
           ${a.image ? `<button class="btn small" data-act="ans-img-del" data-i="${i}">بلا صورة</button>` : ''}
+          <button class="btn small" data-act="ans-up" data-i="${i}" ${i === 0 ? 'disabled' : ''} title="للأعلى">▲</button>
+          <button class="btn small" data-act="ans-down" data-i="${i}" ${i === t.answers.length - 1 ? 'disabled' : ''} title="للأسفل">▼</button>
           <button class="btn small danger" data-act="ans-del" data-i="${i}">حذف</button></div>`).join('')}</div>
         <div class="btn-row" style="justify-content:flex-start;margin-top:10px"><button class="btn small" data-act="ans-add">+ إجابة</button>
           ${Object.entries(PRESETS).map(([k, p]) => `<button class="btn small" data-act="ans-preset" data-k="${k}">قالب: ${h(p.name)}</button>`).join('')}</div>
@@ -798,6 +800,8 @@ const ACTIONS = {
   'days-all': () => { syncTaskDraft(); view.draft.days = [...ALL_DAYS]; render(); },
   'days-school': () => { syncTaskDraft(); view.draft.days = [...SCHOOL_DAYS]; render(); },
   'ans-add': () => { syncTaskDraft(); view.draft.answers.push({ label: '', emoji: '', points: 0 }); render(); },
+  'ans-up': el => { syncTaskDraft(); const a = view.draft.answers, i = +el.dataset.i; [a[i - 1], a[i]] = [a[i], a[i - 1]]; render(); },
+  'ans-down': el => { syncTaskDraft(); const a = view.draft.answers, i = +el.dataset.i; [a[i + 1], a[i]] = [a[i], a[i + 1]]; render(); },
   'ans-del': el => { syncTaskDraft(); view.draft.answers.splice(+el.dataset.i, 1); render(); },
   'ans-preset': el => { syncTaskDraft(); const p = PRESETS[el.dataset.k]; view.draft.answers = clone(p.answers); view.draft.multi = !!p.multi; render(); },
   'ans-img': async el => { syncTaskDraft(); const img = await pickImage(400); if (img) { view.draft.answers[+el.dataset.i].image = img; render(); } },
