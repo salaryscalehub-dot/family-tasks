@@ -12,6 +12,7 @@ const PRESETS = {
   prayer: { name: 'صلاة', answers: [{ label: 'في وقتها', emoji: '🌟', points: 3 }, { label: 'متأخرة', emoji: '🕐', points: 1 }, { label: 'لم أصلِّ', emoji: '😔', points: 0 }] },
   partial: { name: 'نعم / جزئياً / لا', answers: [{ label: 'نعم', emoji: '✅', points: 2 }, { label: 'جزئياً', emoji: '🌗', points: 1 }, { label: 'لا', emoji: '❌', points: 0 }] },
   yesno: { name: 'نعم / لا', answers: [{ label: 'نعم', emoji: '✅', points: 2 }, { label: 'لا', emoji: '❌', points: 0 }] },
+  prayers5: { name: 'الصلوات الخمس (اختيار متعدد)', multi: true, answers: [{ label: 'الفجر', emoji: '🌅', points: 1 }, { label: 'الظهر', emoji: '☀️', points: 1 }, { label: 'العصر', emoji: '🌤️', points: 1 }, { label: 'المغرب', emoji: '🌇', points: 1 }, { label: 'العشاء', emoji: '🌙', points: 1 }] },
   faces: { name: 'وجوه (لرغد)', answers: [{ label: 'نعم', emoji: '😀', points: 2 }, { label: 'شوي', emoji: '😐', points: 1 }, { label: 'لا', emoji: '😟', points: 0 }] },
 };
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -22,13 +23,14 @@ function defaultState() {
   const K = ['bara', 'anas', 'omar'];
   const R = ['raghad'];
   let n = 0;
-  const t = (text, emoji, assignees, days, answers) => ({ id: 't' + (++n), text, emoji, image: '', assignees, days, answers: clone(answers), active: true });
+  const t = (text, emoji, assignees, days, answers, multi = false) => ({ id: 't' + (++n), text, emoji, image: '', assignees, days, answers: clone(answers), multi, active: true });
   const tasks = [
     t('صلاة الفجر', '🌅', P, ALL_DAYS, PRESETS.prayer.answers),
     t('صلاة الظهر', '☀️', P, ALL_DAYS, PRESETS.prayer.answers),
     t('صلاة العصر', '🌤️', P, ALL_DAYS, PRESETS.prayer.answers),
     t('صلاة المغرب', '🌇', P, ALL_DAYS, PRESETS.prayer.answers),
     t('صلاة العشاء', '🌙', P, ALL_DAYS, PRESETS.prayer.answers),
+    t('الأذكار بعد الصلاة', '🤲', P, ALL_DAYS, PRESETS.prayers5.answers, true),
     t('أذكار الصباح والمساء', '📿', P, ALL_DAYS, A(['كاملة', '✅', 2], ['بعضها', '🌗', 1], ['لا', '❌', 0])),
     t('وِرد القرآن اليومي', '📖', P, ALL_DAYS, A(['كاملاً', '✅', 3], ['بعضه', '🌗', 1], ['لا', '❌', 0])),
     t('تنظيف الأسنان', '🪥', P, ALL_DAYS, A(['مرتين', '✨', 2], ['مرة', '🙂', 1], ['ولا مرة', '❌', 0])),
@@ -143,10 +145,16 @@ function tasksFor(memberId, date) {
 const getRec = (date, mid) => S.records[date]?.[mid];
 function setRec(date, mid, rec) { (S.records[date] ||= {})[mid] = rec; }
 const maxPts = answers => Math.max(0, ...answers.map(a => +a.points || 0));
+// اختيار متعدد: العلامة = مجموع نقاط ما اختاره، والعلامة الكاملة = مجموع كل الخيارات
+const itemMax = it => it.multi ? it.answers.reduce((s, a) => s + (+a.points || 0), 0) : maxPts(it.answers);
+const chosenList = it => it.multi ? (Array.isArray(it.chosen) ? it.chosen : []) : (it.chosen >= 0 ? [it.chosen] : []);
+const itemEarned = it => chosenList(it).reduce((s, i) => s + (+it.answers[i]?.points || 0), 0);
+const isAnswered = it => it.multi ? Array.isArray(it.chosen) : it.chosen >= 0;
+const itemOf = (t, chosen) => ({ taskId: t.id, text: t.text, emoji: t.emoji, image: t.image, multi: !!t.multi, answers: clone(t.answers), chosen: chosen ?? (t.multi ? null : -1) });
 
 function finalize(date, mid, tasks) {
   const rec = getRec(date, mid);
-  const items = tasks.map(t => ({ taskId: t.id, text: t.text, emoji: t.emoji, image: t.image, answers: clone(t.answers), chosen: rec.answers[t.id] ?? -1 }));
+  const items = tasks.map(t => itemOf(t, rec.answers[t.id]));
   Object.assign(rec, { status: 'done', items, doneAt: new Date().toISOString() });
   recompute(rec);
   delete S.unlocks[mid + '|' + date];
@@ -155,8 +163,8 @@ function finalize(date, mid, tasks) {
 function recompute(rec) {
   let earned = 0, max = 0;
   for (const it of rec.items) {
-    max += maxPts(it.answers);
-    if (it.chosen >= 0 && it.answers[it.chosen]) earned += +it.answers[it.chosen].points || 0;
+    max += itemMax(it);
+    earned += itemEarned(it);
   }
   rec.earned = earned; rec.max = max;
   rec.pct = max ? Math.round(earned / max * 100) : 100;
@@ -384,7 +392,10 @@ VIEWS.quiz = v => {
   const tasks = tasksFor(v.memberId, v.date);
   const t = tasks[v.idx], r = getRec(v.date, v.memberId);
   const chosen = r.answers[t.id];
-  const cols = t.answers.length <= 3 ? t.answers.length : t.answers.length === 4 ? 2 : 3;
+  if (t.multi && !Array.isArray(v.sel)) v.sel = Array.isArray(chosen) ? [...chosen] : [];
+  const isOn = i => t.multi ? v.sel.includes(i) : chosen === i;
+  const n = t.answers.length;
+  const cols = n <= 3 ? n : n === 4 ? 2 : n === 5 && t.multi ? 5 : 3;
   const late = v.date !== today();
   return `<div class="quiz">
     <div class="quiz-top">
@@ -397,9 +408,11 @@ VIEWS.quiz = v => {
       <div class="qmedia">${media(t)}</div>
       <div class="qtext">${h(t.text)}</div>
       <div class="answers" style="grid-template-columns:repeat(${cols},1fr)">${t.answers.map((a, i) => `
-        <button class="ans ${chosen === i ? 'chosen' : ''}" data-act="answer" data-i="${i}">
+        <button class="ans ${isOn(i) ? (t.multi ? 'picked' : 'chosen') : ''}" data-act="${t.multi ? 'multi-toggle' : 'answer'}" data-i="${i}">
           ${a.image ? `<img src="${a.image}" alt="">` : a.emoji ? `<span class="em">${h(a.emoji)}</span>` : ''}
           <span>${h(a.label)}</span></button>`).join('')}</div>
+      ${t.multi ? `<div class="multi-hint">اختر كل ما ينطبق، ثم اضغط «تم»</div>
+        <button class="btn primary big" data-act="multi-done">${v.sel.length ? `تم ✓ (${v.sel.length})` : 'ولا واحدة — تم'}</button>` : ''}
     </div></div>
     <div class="quiz-bottom">
       ${v.idx > 0 ? '<button class="btn small" data-act="quiz-prev">→ السابق</button>' : '<span></span>'}
@@ -408,11 +421,19 @@ VIEWS.quiz = v => {
   </div>`;
 };
 let answering = false;
-function answer(i, btn) {
+function multiToggle(i) {
+  const k = view.sel.indexOf(i);
+  if (k >= 0) view.sel.splice(k, 1); else view.sel.push(i);
+  view.sel.sort((a, b) => a - b);
+  view.anim = '';
+  sfx.tap();
+  render();
+}
+function answer(value, btn) {
   if (answering) return;
   answering = true;
   const v = view, tasks = tasksFor(v.memberId, v.date), t = tasks[v.idx];
-  getRec(v.date, v.memberId).answers[t.id] = i;
+  getRec(v.date, v.memberId).answers[t.id] = value;
   save();
   sfx.tap();
   btn.classList.add('picked');
@@ -424,7 +445,7 @@ function answer(i, btn) {
       const r = getRec(v.date, v.memberId);
       let next = tasks.findIndex((x, k) => k > v.idx && r.answers[x.id] === undefined);
       if (next === -1) next = tasks.findIndex(x => r.answers[x.id] === undefined);
-      if (next !== -1) return go({ ...v, idx: next, anim: 'enter' });
+      if (next !== -1) return go({ ...v, idx: next, anim: 'enter', sel: null });
       finalize(v.date, v.memberId, tasks);
       go({ name: 'result', memberId: v.memberId, date: v.date, celebrate: true });
     }, 480);
@@ -445,8 +466,9 @@ VIEWS.result = v => {
     <div class="panel" style="margin-top:24px;text-align:right"><h2 style="text-align:center">🏆 ترتيب العائلة اليوم</h2>${rankingHtml(v.date, m.id)}</div>
     <div class="panel"><button class="btn small" data-act="toggle-details">${v.details ? 'إخفاء' : 'عرض'} تفاصيل إجاباتي</button>
       ${v.details ? `<div class="details">${r.items.map(it => {
-        const a = it.answers[it.chosen];
-        return `<div class="detail-row"><span style="font-size:30px">${it.image ? '🖼️' : h(it.emoji)}</span><span class="t">${h(it.text)}</span><span>${a ? h((a.emoji || '') + ' ' + a.label) : '—'}</span><span class="p">${a ? a.points : 0}/${maxPts(it.answers)}</span></div>`;
+        const picked = chosenList(it).map(i => it.answers[i]).filter(Boolean);
+        const txt = picked.length ? picked.map(a => (a.emoji || '') + ' ' + a.label).join('، ') : '—';
+        return `<div class="detail-row"><span style="font-size:30px">${it.image ? '🖼️' : h(it.emoji)}</span><span class="t">${h(it.text)}</span><span>${h(txt)}</span><span class="p">${itemEarned(it)}/${itemMax(it)}</span></div>`;
       }).join('')}</div>` : ''}</div>
     <div class="btn-row"><button class="btn primary big" data-act="home">تم 👍</button></div>
   </div>`;
@@ -502,17 +524,21 @@ ADMIN.tasks = v => {
   return `<div class="chips"><button class="chip ${f === 'all' ? 'on' : ''}" data-act="task-filter" data-id="all">الكل</button>
       ${S.members.map(m => `<button class="chip ${f === m.id ? 'on' : ''}" data-act="task-filter" data-id="${m.id}">${h(m.name)}</button>`).join('')}</div>
     <div class="btn-row" style="justify-content:flex-start;margin:0 0 16px"><button class="btn primary" data-act="task-new">+ مهمة جديدة</button></div>
-    <div class="list">${list.map(t => {
+    <div class="task-grid">${list.map(t => {
       const i = S.tasks.indexOf(t);
-      return `<div class="row ${t.active ? '' : 'off'}">
-        <div class="em">${t.image ? `<img src="${t.image}">` : h(t.emoji)}</div>
-        <div class="main"><b>${h(t.text)}</b>
-          <div class="meta">${daysLabel(t.days)} · ${t.answers.length} إجابات · أعلى علامة ${maxPts(t.answers)}${t.active ? '' : ' · موقوفة'}</div>
-          <div class="mini-avs">${t.assignees.map(id => avatar(member(id))).join('')}</div></div>
-        <button class="btn small" data-act="task-up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>▲</button>
-        <button class="btn small" data-act="task-down" data-i="${i}" ${i === S.tasks.length - 1 ? 'disabled' : ''}>▼</button>
-        <button class="btn small" data-act="task-edit" data-id="${t.id}">تعديل</button></div>`;
-    }).join('') || '<div class="empty">لا مهام</div>'}</div>`;
+      return `<div class="task-tile ${t.active ? '' : 'off'}">
+        <button class="tt-body" data-act="task-edit" data-id="${t.id}">
+          <div class="tt-em">${t.image ? `<img src="${t.image}">` : h(t.emoji)}</div>
+          <div class="tt-name">${h(t.text)}</div>
+          <div class="tt-meta">${daysLabel(t.days)}<br>${t.multi ? 'متعدد · ' : ''}${t.answers.length} إجابات · ${itemMax(t)} نقاط${t.active ? '' : '<br>⏸ موقوفة'}</div>
+          <div class="mini-avs">${t.assignees.map(id => avatar(member(id))).join('')}</div>
+        </button>
+        <div class="tt-move">
+          <button data-act="task-up" data-i="${i}" ${i === 0 ? 'disabled' : ''} title="قبل">→</button>
+          <button data-act="task-down" data-i="${i}" ${i === S.tasks.length - 1 ? 'disabled' : ''} title="بعد">←</button>
+        </div></div>`;
+    }).join('') || '<div class="empty">لا مهام</div>'}</div>
+    <div class="hint" style="margin-top:12px">اضغط على أي مربع لتعديله، والأسهم لتغيير ترتيب ظهور المهمة.</div>`;
 };
 
 // ---------- محرّر المهمة ----------
@@ -543,7 +569,8 @@ VIEWS.taskEdit = v => {
           <button class="btn small danger" data-act="ans-del" data-i="${i}">حذف</button></div>`).join('')}</div>
         <div class="btn-row" style="justify-content:flex-start;margin-top:10px"><button class="btn small" data-act="ans-add">+ إجابة</button>
           ${Object.entries(PRESETS).map(([k, p]) => `<button class="btn small" data-act="ans-preset" data-k="${k}">قالب: ${h(p.name)}</button>`).join('')}</div>
-        <div class="hint">أعلى نقاط بين الإجابات = وزن المهمة في العلامة.</div></div>
+        <label style="display:block;margin-top:14px;font-size:20px;font-weight:700"><input type="checkbox" id="f-multi" ${t.multi ? 'checked' : ''} style="width:22px;height:22px;vertical-align:middle"> يمكن اختيار أكثر من إجابة (مثل: بعد أي صلاة قلت الأذكار)</label>
+        <div class="hint">${t.multi ? 'اختيار متعدد: العلامة = مجموع نقاط ما اختاره، والعلامة الكاملة = مجموع كل الخيارات.' : 'إجابة واحدة: أعلى نقاط بين الإجابات = وزن المهمة في العلامة.'}</div></div>
       <div class="field"><label><input type="checkbox" id="f-active" ${t.active ? 'checked' : ''} style="width:22px;height:22px;vertical-align:middle"> المهمة مفعّلة</label></div>
       <div class="btn-row"><button class="btn primary" data-act="task-save">💾 حفظ</button>
         ${v.isNew ? '' : '<button class="btn danger" data-act="task-delete">حذف المهمة</button>'}</div>
@@ -552,7 +579,7 @@ VIEWS.taskEdit = v => {
 function syncTaskDraft() {
   if (view.name !== 'taskEdit') return;
   const t = view.draft, q = id => document.getElementById(id);
-  t.text = q('f-text').value.trim(); t.emoji = q('f-emoji').value.trim(); t.active = q('f-active').checked;
+  t.text = q('f-text').value.trim(); t.emoji = q('f-emoji').value.trim(); t.active = q('f-active').checked; t.multi = q('f-multi').checked;
   document.querySelectorAll('#answers .ans-edit').forEach(el => {
     const a = t.answers[+el.dataset.i];
     a.emoji = el.querySelector('.a-emoji').value.trim();
@@ -633,20 +660,21 @@ VIEWS.recEdit = v => {
   return `<div class="screen">
     <div class="topbar"><button class="icon-btn" data-act="admin-back" data-tab="log">→</button><div class="grow"><h1>${h(m.name)}</h1><div class="sub">${fmtDate(v.date)}</div></div></div>
     <div class="form">${v.items.map((it, i) => `<div class="field"><label>${it.image ? '🖼️' : h(it.emoji)} ${h(it.text)}</label>
-      <div class="pick-grid">${it.answers.map((a, j) => `<button class="pick ${it.chosen === j ? 'on' : ''}" data-act="rec-pick" data-i="${i}" data-j="${j}">
-        <span style="font-size:28px">${a.image ? '🖼️' : h(a.emoji)}</span>${h(a.label)} (${a.points})</button>`).join('')}</div></div>`).join('')}
+      <div class="pick-grid">${it.answers.map((a, j) => `<button class="pick ${chosenList(it).includes(j) ? 'on' : ''}" data-act="rec-pick" data-i="${i}" data-j="${j}">
+        <span style="font-size:28px">${a.image ? '🖼️' : h(a.emoji)}</span>${h(a.label)} (${a.points})</button>`).join('')}</div>
+      ${it.multi ? '<div class="hint">اختيار متعدد: اضغط كل ما ينطبق (أو لا شيء)</div>' : ''}</div>`).join('')}
       <div class="btn-row"><button class="btn primary" data-act="rec-save">💾 حفظ</button></div></div></div>`;
 };
 function openRecEdit(mid, date) {
   const r = getRec(date, mid);
   let items;
   if (r?.status === 'done') items = clone(r.items);
-  else items = tasksFor(mid, date).map(t => ({ taskId: t.id, text: t.text, emoji: t.emoji, image: t.image, answers: clone(t.answers), chosen: r?.answers?.[t.id] ?? -1 }));
+  else items = tasksFor(mid, date).map(t => itemOf(t, r?.answers?.[t.id] ?? (t.multi ? [] : -1)));
   go({ name: 'recEdit', memberId: mid, date, items });
 }
 function saveRecEdit() {
   const v = view;
-  if (v.items.some(it => it.chosen < 0)) return toast('اختر إجابة لكل مهمة');
+  if (v.items.some(it => !isAnswered(it))) return toast('اختر إجابة لكل مهمة');
   const old = getRec(v.date, v.memberId);
   const rec = { status: 'done', answers: Object.fromEntries(v.items.map(it => [it.taskId, it.chosen])), items: v.items, doneAt: old?.doneAt || new Date().toISOString(), editedAt: new Date().toISOString() };
   recompute(rec);
@@ -744,7 +772,9 @@ const ACTIONS = {
   'to-member': () => go({ name: 'member', memberId: view.memberId }),
   redeem: el => redeem(view.memberId, el.dataset.id),
   answer: el => answer(+el.dataset.i, el),
-  'quiz-prev': () => go({ ...view, idx: view.idx - 1, anim: 'back-in' }),
+  'multi-toggle': el => multiToggle(+el.dataset.i),
+  'multi-done': el => answer([...view.sel], el),
+  'quiz-prev': () => go({ ...view, idx: view.idx - 1, anim: 'back-in', sel: null }),
   'quiz-exit': () => { save(true); go({ name: 'member', memberId: view.memberId }); },
   'toggle-details': () => { view.details = !view.details; render(); },
 
@@ -769,7 +799,7 @@ const ACTIONS = {
   'days-school': () => { syncTaskDraft(); view.draft.days = [...SCHOOL_DAYS]; render(); },
   'ans-add': () => { syncTaskDraft(); view.draft.answers.push({ label: '', emoji: '', points: 0 }); render(); },
   'ans-del': el => { syncTaskDraft(); view.draft.answers.splice(+el.dataset.i, 1); render(); },
-  'ans-preset': el => { syncTaskDraft(); view.draft.answers = clone(PRESETS[el.dataset.k].answers); render(); },
+  'ans-preset': el => { syncTaskDraft(); const p = PRESETS[el.dataset.k]; view.draft.answers = clone(p.answers); view.draft.multi = !!p.multi; render(); },
   'ans-img': async el => { syncTaskDraft(); const img = await pickImage(400); if (img) { view.draft.answers[+el.dataset.i].image = img; render(); } },
   'ans-img-del': el => { syncTaskDraft(); delete view.draft.answers[+el.dataset.i].image; render(); },
 
@@ -783,7 +813,12 @@ const ACTIONS = {
 
   'log-day': el => go({ ...view, date: el.dataset.date }),
   'rec-edit': el => openRecEdit(el.dataset.id, el.dataset.date),
-  'rec-pick': el => { view.items[+el.dataset.i].chosen = +el.dataset.j; render(); },
+  'rec-pick': el => {
+    const it = view.items[+el.dataset.i], j = +el.dataset.j;
+    if (it.multi) { const c = Array.isArray(it.chosen) ? it.chosen : []; it.chosen = c.includes(j) ? c.filter(x => x !== j) : [...c, j].sort((a, b) => a - b); }
+    else it.chosen = j;
+    render();
+  },
   'rec-save': () => saveRecEdit(),
   'rec-clear': el => {
     if (!confirm(`مسح إجابات ${member(el.dataset.id).name} في ${fmtDate(el.dataset.date)}؟`)) return;

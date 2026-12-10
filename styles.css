@@ -123,6 +123,8 @@ img { display: block; }
 .ans img { height: clamp(80px, 14vh, 140px); max-width: 100%; border-radius: 16px; object-fit: contain; }
 .ans.chosen { border-color: var(--primary); background: #ede6ff; }
 .ans.picked { background: var(--primary); color: #fff; transform: scale(1.04); }
+.multi-hint { font-size: 22px; color: var(--muted); }
+.qcard > .btn.big { align-self: center; min-width: 280px; }
 .quiz-bottom { display: flex; justify-content: space-between; margin-top: 18px; }
 
 /* ---------- result ---------- */
@@ -193,3 +195,24 @@ table.log { width: 100%; border-collapse: collapse; font-size: 19px; }
 #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; visibility: visible; }
 #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
 .empty { text-align: center; color: var(--muted); font-size: 22px; padding: 30px; }
+
+/* ---------- شبكة المهام في الإدارة ---------- */
+.task-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+@media (max-width: 1000px) { .task-grid { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 760px) { .task-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 480px) { .task-grid { grid-template-columns: repeat(2, 1fr); } }
+.task-tile { background: #fff; border-radius: 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+.task-tile.off { opacity: .5; }
+.tt-body { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px 10px; text-align: center; }
+.tt-body:active { background: #f6f3ff; }
+.tt-em { font-size: 46px; line-height: 1; height: 56px; display: grid; place-items: center; }
+.tt-em img { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; }
+.tt-name { font-size: 19px; font-weight: 800; line-height: 1.3; }
+.tt-meta { font-size: 14px; color: var(--muted); line-height: 1.5; }
+.task-tile .mini-avs { flex-wrap: wrap; justify-content: center; }
+.task-tile .mini-avs .avatar { width: 24px; height: 24px; font-size: 11px; }
+.tt-move { display: flex; border-top: 1px solid var(--line); }
+.tt-move button { flex: 1; padding: 8px; font-size: 20px; font-weight: 800; color: var(--primary); }
+.tt-move button + button { border-right: 1px solid var(--line); }
+.tt-move button[disabled] { opacity: .25; }
+.tt-move button:active { background: #ede6ff; }
