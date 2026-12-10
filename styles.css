@@ -216,3 +216,16 @@ table.log { width: 100%; border-collapse: collapse; font-size: 19px; }
 .tt-move button + button { border-right: 1px solid var(--line); }
 .tt-move button[disabled] { opacity: .25; }
 .tt-move button:active { background: #ede6ff; }
+
+/* ---------- التذكير ---------- */
+#reminder { position: fixed; inset: 0; z-index: 60; background: rgba(42, 35, 80, .55); display: grid; place-items: center; padding: 20px; animation: pageIn .3s; }
+.rem-box { background: #fff; border-radius: 32px; padding: 32px 28px; max-width: 760px; width: 100%; text-align: center; box-shadow: 0 30px 80px rgba(0,0,0,.3); display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.rem-bell { font-size: 90px; line-height: 1; animation: ring 1s ease-in-out 3; transform-origin: top center; }
+@keyframes ring { 0%,100% { transform: rotate(0); } 20% { transform: rotate(18deg); } 40% { transform: rotate(-16deg); } 60% { transform: rotate(10deg); } 80% { transform: rotate(-6deg); } }
+.rem-title { font-size: clamp(36px, 6vw, 56px); font-weight: 800; }
+.rem-sub { font-size: 26px; color: var(--muted); }
+.rem-avs { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; margin: 6px 0; }
+.rem-av { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 26px; }
+.rem-av .avatar { width: 100px; height: 100px; font-size: 40px; }
+.steps { font-size: 19px; line-height: 1.9; padding-right: 22px; margin: 10px 0; }
+.steps code { background: #f1edff; padding: 2px 8px; border-radius: 6px; direction: ltr; display: inline-block; }

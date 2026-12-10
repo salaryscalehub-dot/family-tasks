@@ -48,7 +48,7 @@ function defaultState() {
   ];
   return {
     version: 1,
-    settings: { openTime: '19:00', endTime: '03:00', sound: true, lastBackup: null },
+    settings: { openTime: '19:00', endTime: '03:00', sound: true, lastBackup: null, reminderTimes: ['19:00', '19:15', '19:30', '19:45', '20:00'], remindersOn: true, speak: true, keepAwake: true },
     members: [
       { id: 'abd', name: 'عبدالرحمن', role: 'parent', pin: '1111', photo: '', color: '#2563eb' },
       { id: 'fat', name: 'فاطمة', role: 'parent', pin: '2222', photo: '', color: '#db2777' },
@@ -735,6 +735,7 @@ ADMIN.settings = () => {
     <div class="field"><label><input type="checkbox" id="s-sound" ${s.sound ? 'checked' : ''} style="width:22px;height:22px;vertical-align:middle"> أصوات التشجيع</label></div>
     <div class="btn-row" style="justify-content:flex-start"><button class="btn primary" data-act="settings-save">💾 حفظ الإعدادات</button></div>
   </div>
+  ${remindersSettingsHtml()}
   <div class="form" style="margin-top:22px">
     <div class="field"><label>💾 النسخ الاحتياطي</label><div class="note ${s.lastBackup ? '' : 'warn'}">${lb}. كل البيانات محفوظة على هذا التابلت فقط؛ خذوا نسخة احتياطية كل أسبوع واحفظوها في Google Drive أو أرسلوها لأنفسكم.</div></div>
     <div class="btn-row" style="justify-content:flex-start"><button class="btn" data-act="backup">⬇️ تنزيل نسخة احتياطية</button><button class="btn" data-act="restore">⬆️ استرجاع من نسخة</button></div>
@@ -771,6 +772,7 @@ function migrate(data) {
   if (old.dayEndHour !== undefined && !old.endTime) old.endTime = old.openHour === 0 ? '00:00' : pad(old.dayEndHour) + ':00';
   delete old.openHour; delete old.dayEndHour;
   data.settings = { ...d.settings, ...old };
+  reminderDefaults(data.settings);
   for (const k of ['records', 'unlocks']) data[k] ||= {};
   for (const k of ['rewards', 'redemptions']) data[k] ||= [];
   return data;
@@ -866,6 +868,7 @@ const ACTIONS = {
   'settings-save': () => {
     const o = document.getElementById('s-open').value, e = document.getElementById('s-end').value;
     if (!o || !e) return toast('اختر وقت الفتح ووقت الانتهاء');
+    syncReminderTimes();
     S.settings.openTime = o; S.settings.endTime = e;
     S.settings.sound = document.getElementById('s-sound').checked;
     save(true); toast('تم الحفظ ✓');
