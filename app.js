@@ -204,7 +204,7 @@ function ranking(date) {
 }
 function balance(mid) {
   let pts = 0;
-  for (const day of Object.values(S.records)) { const r = day[mid]; if (r?.status === 'done') pts += r.earned; }
+  for (const day of Object.values(S.records)) { const r = day[mid]; if (r?.status === 'done') pts += r.earned + (r.fact?.bonus || 0); }
   for (const r of S.redemptions) if (r.memberId === mid) pts -= r.cost;
   return pts;
 }
@@ -465,7 +465,7 @@ function answer(value, btn) {
       if (next === -1) next = tasks.findIndex(x => r.answers[x.id] === undefined);
       if (next !== -1) return go({ ...v, idx: next, anim: 'enter', sel: null });
       finalize(v.date, v.memberId, tasks);
-      go({ name: 'result', memberId: v.memberId, date: v.date, celebrate: true });
+      afterFinish(v.memberId, v.date);
     }, 480);
   }, 220);
 }
@@ -480,7 +480,7 @@ VIEWS.result = v => {
     <div class="big-pct">${r.pct}%</div>
     <div class="stars">${[0, 1, 2, 3, 4].map(i => `<span class="${i < st ? '' : 'off'}" style="animation-delay:${0.3 + i * 0.15}s">⭐</span>`).join('')}</div>
     <div class="msg">${messageFor(r.pct)}</div>
-    <div class="earned">+${r.earned} نقطة 🪙 · رصيدك ${balance(m.id)}</div>
+    <div class="earned">+${r.earned} نقطة 🪙${r.fact?.bonus ? ` · +${r.fact.bonus} سؤال المسابقة` : ''} · رصيدك ${balance(m.id)}</div>
     <div class="panel" style="margin-top:24px;text-align:right"><h2 style="text-align:center">🏆 ترتيب العائلة اليوم</h2>${rankingHtml(v.date, m.id)}</div>
     <div class="panel"><button class="btn small" data-act="toggle-details">${v.details ? 'إخفاء' : 'عرض'} تفاصيل إجاباتي</button>
       ${v.details ? `<div class="details">${r.items.map(it => {
@@ -637,13 +637,14 @@ VIEWS.memberEdit = v => {
         <button class="btn" data-act="m-photo">🖼️ من المعرض</button></div></div>
       <div class="field"><label>الاسم</label><input class="inp" id="m-name" value="${h(m.name)}"></div>
       <div class="field"><label>الرمز السري (4 أرقام)</label><input class="inp" id="m-pin" value="${h(m.pin)}" inputmode="numeric" maxlength="4" style="max-width:200px;letter-spacing:8px;direction:ltr;text-align:center"></div>
+      <div class="field"><label style="font-size:20px"><input type="checkbox" id="m-simple" ${m.simpleFacts ? 'checked' : ''} style="width:22px;height:22px;vertical-align:middle"> 🌸 معلومات مبسّطة فقط (معلومة اليوم)</label></div>
       <div class="field"><label>اللون</label><input type="color" id="m-color" value="${h(m.color)}" style="width:90px;height:56px;border:none"></div>
       <div class="btn-row"><button class="btn primary" data-act="member-save">💾 حفظ</button></div>
     </div></div>`;
 };
 function saveMember() {
   const m = view.draft, q = id => document.getElementById(id);
-  m.name = q('m-name').value.trim(); m.pin = q('m-pin').value.trim(); m.color = q('m-color').value;
+  m.name = q('m-name').value.trim(); m.pin = q('m-pin').value.trim(); m.color = q('m-color').value; m.simpleFacts = q('m-simple').checked;
   if (!m.name) return toast('اكتب الاسم');
   if (!/^\d{4}$/.test(m.pin)) return toast('الرمز السري 4 أرقام');
   const i = S.members.findIndex(x => x.id === m.id);
@@ -697,6 +698,7 @@ function saveRecEdit() {
   if (v.items.some(it => !isAnswered(it))) return toast('اختر إجابة لكل مهمة');
   const old = getRec(v.date, v.memberId);
   const rec = { status: 'done', answers: Object.fromEntries(v.items.map(it => [it.taskId, it.chosen])), items: v.items, doneAt: old?.doneAt || new Date().toISOString(), editedAt: new Date().toISOString() };
+  if (old?.fact) rec.fact = old.fact;
   recompute(rec);
   setRec(v.date, v.memberId, rec);
   delete S.unlocks[v.memberId + '|' + v.date];
@@ -775,6 +777,7 @@ function migrate(data) {
   data.settings = { ...d.settings, ...old };
   reminderDefaults(data.settings);
   weeklyDefaults(data);
+  factsDefaults(data);
   for (const k of ['records', 'unlocks']) data[k] ||= {};
   for (const k of ['rewards', 'redemptions']) data[k] ||= [];
   return data;
@@ -834,7 +837,7 @@ const ACTIONS = {
   'member-edit': el => go({ name: 'memberEdit', draft: clone(member(el.dataset.id)) }),
   'm-photo': async el => {
     const q = id => document.getElementById(id), m = view.draft;
-    m.name = q('m-name').value; m.pin = q('m-pin').value; m.color = q('m-color').value;
+    m.name = q('m-name').value; m.pin = q('m-pin').value; m.color = q('m-color').value; m.simpleFacts = q('m-simple').checked;
     const img = await pickImage(360, !!el.dataset.cap); if (img) { m.photo = img; render(); }
   },
   'member-save': () => saveMember(),
