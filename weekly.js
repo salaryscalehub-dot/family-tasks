@@ -104,7 +104,7 @@ VIEWS.crown = v => {
       <div class="box-head">${avatar(w)}<div class="msg">${opened ? `مبروك يا ${h(w.name)}! 🎉` : `يا ${h(w.name)}، اختر صندوقاً!`}</div></div>
       ${!v.boxes.length ? '<div class="empty">لا توجد جوائز في القائمة. أضيفوها من الإدارة ← 🏆 نجم الأسبوع</div>' : ''}
       <div class="boxes">${v.boxes.map((b, k) => {
-        const isOpen = opened && (k === v.opened || v.showAll);
+        const isOpen = opened && k === v.opened;   // الصناديق الأخرى تبقى مغلقة
         const [, tn, col] = TIERS.find(t => t[0] === b.tier);
         return `<button class="gift ${opened ? (k === v.opened ? 'chosen' : 'other') : ''} ${isOpen ? 'open' : ''}" data-act="crown-pick" data-k="${k}" style="--tc:${col}" ${opened ? 'disabled' : ''}>
           <div class="gift-closed">🎁<div class="gift-num">${k + 1}</div></div>
@@ -175,7 +175,6 @@ Object.assign(ACTIONS, {
     save(true);
     drumRoll(0.9);
     setTimeout(() => { if (view !== v) return; render(); sfx.win(b.tier === 'big' ? 5 : b.tier === 'good' ? 4 : 3); confetti(b.tier === 'big' ? 300 : 180); }, 950);
-    setTimeout(() => { if (view !== v) return; v.showAll = true; render(); }, 3200);
   },
   'crown-finish': () => { if (!S.weeklyDone.includes(view.end)) { S.weeklyDone.push(view.end); save(true); } go({ name: 'home' }); },
 });
