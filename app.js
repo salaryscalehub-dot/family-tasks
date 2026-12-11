@@ -296,7 +296,7 @@ function pickImage(maxSize = 480, capture = false) {
 
 // ================= التنقل =================
 let view = { name: 'home' };
-function go(v) { if (view.name === 'result' || view.name === 'rewards') stopConfetti(); view = v; render(); scrollTo(0, 0); }
+function go(v) { if (['result', 'rewards', 'crown'].includes(view.name)) stopConfetti(); view = v; render(); scrollTo(0, 0); }
 function render() {
   const fn = VIEWS[view.name] || VIEWS.home;
   $app.innerHTML = fn(view);
@@ -317,10 +317,11 @@ VIEWS.home = () => {
       <button class="icon-btn" data-act="admin" title="إدارة">⚙️</button>
     </div>
     ${open ? '' : `<div class="banner">⏰ حساب اليوم مفتوح من ${fmtTime(S.settings.openTime)} حتى ${fmtTime(S.settings.endTime)}</div>`}
+    ${weeklyHomeHtml()}
     <div class="members">${S.members.map(m => {
       const r = getRec(d, m.id);
       const badge = r?.status === 'done' ? `<div class="badge">✓ ${r.pct}%</div>` : r?.status === 'draft' && Object.keys(r.answers).length ? '<div class="badge draft">لم يكمل</div>' : '';
-      return `<button class="member-tile" data-act="login" data-id="${m.id}">${badge}${avatar(m)}<div class="name">${h(m.name)}</div></button>`;
+      return `<button class="member-tile" data-act="login" data-id="${m.id}">${badge}${crownMark(m.id)}${avatar(m)}<div class="name">${h(m.name)}</div></button>`;
     }).join('')}</div>
     ${done.length ? `<div class="rank-strip"><h3>🏆 ترتيب اليوم</h3>${rankingHtml(d)}</div>` : ''}
   </div>`;
@@ -773,6 +774,7 @@ function migrate(data) {
   delete old.openHour; delete old.dayEndHour;
   data.settings = { ...d.settings, ...old };
   reminderDefaults(data.settings);
+  weeklyDefaults(data);
   for (const k of ['records', 'unlocks']) data[k] ||= {};
   for (const k of ['rewards', 'redemptions']) data[k] ||= [];
   return data;
@@ -893,7 +895,7 @@ document.addEventListener('click', e => {
   try {
     await DB.open();
     const saved = await DB.get('state');
-    S = saved ? migrate(saved) : defaultState();
+    S = migrate(saved || defaultState());
     if (!saved) await DB.set('state', S);
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   } catch (e) {

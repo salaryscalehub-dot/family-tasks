@@ -1,6 +1,6 @@
 // الإنترنت أولاً: يجلب أحدث نسخة دائماً، ويستخدم النسخة المحفوظة فقط عند انقطاع الإنترنت.
-const CACHE = 'family-tasks-v7';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'reminders.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'family-tasks-v9';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'reminders.js', 'weekly.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)
